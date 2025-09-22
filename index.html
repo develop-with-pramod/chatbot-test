@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Voice Chatbot</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f2f2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .chat-container {
+      width: 400px;
+      height: 600px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .chat-header {
+      background: #4a90e2;
+      color: white;
+      padding: 12px;
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+    }
+    .chat-messages {
+      flex: 1;
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .message {
+      margin: 8px 0;
+      padding: 10px;
+      border-radius: 8px;
+      max-width: 80%;
+      word-wrap: break-word;
+    }
+    .user {
+      background: #d1f7c4;
+      align-self: flex-end;
+    }
+    .bot {
+      background: #e4e4e4;
+      align-self: flex-start;
+    }
+    .chat-footer {
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+      background: #fafafa;
+    }
+    .mic-btn {
+      background: #4a90e2;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 60px;
+      height: 60px;
+      font-size: 24px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .mic-btn:hover {
+      background: #357ab7;
+    }
+    .listening {
+      background: #e94e77 !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="chat-header">Voice Chatbot</div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-footer">
+      <button class="mic-btn" id="micBtn">🎤</button>
+    </div>
+  </div>
+
+  <script>
+    const chatMessages = document.getElementById("chatMessages");
+    const micBtn = document.getElementById("micBtn");
+
+    // Function to add messages to chat window
+    function addMessage(text, sender) {
+      const div = document.createElement("div");
+      div.classList.add("message", sender);
+      div.textContent = text;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Check if browser supports SpeechRecognition
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      addMessage("❌ Speech recognition not supported in this browser.", "bot");
+      console.error("SpeechRecognition not supported");
+    } else {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-US";  // Marathi (can change to en-US, hi-IN, etc.)
+      recognition.interimResults = false;
+
+      // Start recognition on mic button click
+      micBtn.addEventListener("click", () => {
+        console.log("🎤 Listening...");
+        addMessage("🎤 Listening...", "bot");
+        recognition.start();
+        micBtn.classList.add("listening");
+      });
+
+      recognition.onend = () => {
+        micBtn.classList.remove("listening");
+        console.log("Recognition ended");
+      };
+
+      recognition.onresult = async (event) => {
+        const userText = event.results[0][0].transcript;
+        console.log("User said:", userText);
+        addMessage(userText, "user");
+
+        try {
+          const response = await fetch("http://127.0.0.1:8000/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: userText })
+          });
+
+          const data = await response.json();
+          console.log("Server response JSON:", data);
+
+          // Safely pick answer
+          let answer = "";
+          if (data.answer) answer = data.answer;
+          else if (data.result) answer = data.result;
+          else if (typeof data === "string") answer = data;
+          else answer = "⚠️ Unexpected response format.";
+
+          addMessage(answer, "bot");
+
+          // Speak the answer
+          const utterance = new SpeechSynthesisUtterance(answer);
+          utterance.lang = "mr-IN"; // Speak in Marathi
+          speechSynthesis.speak(utterance);
+
+        } catch (error) {
+          console.error("Fetch error:", error);
+          addMessage("⚠️ Server error!", "bot");
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Recognition error:", event.error);
+        addMessage("⚠️ Voice recognition error: " + event.error, "bot");
+        micBtn.classList.remove("listening");
+      };
+    }
+  </script>
+</body>
+</html>
